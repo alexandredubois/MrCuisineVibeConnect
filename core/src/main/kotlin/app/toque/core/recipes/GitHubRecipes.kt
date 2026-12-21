@@ -20,6 +20,13 @@ object GitHubRecipes {
         return name.takeIf { repo.matches(it) && it.substringAfter('/') !in setOf(".", "..") }
     }
 
+    fun prefix(name: String): String {
+        require(repository(name) == name)
+        return "$PREFIX$name/"
+    }
+
+    fun origin(recipe: Recipe): String = recipe.id.removePrefix(PREFIX).substringBeforeLast('/')
+
     data class Snapshot(val sha: String, val recipes: List<Recipe>)
 
     /** Null means up to date. No write until every file has passed validation. */
@@ -92,8 +99,10 @@ object GitHubRecipes {
                 require(group.items.size == raw["ingredients"].list()[i].obj()["items"].list().size)
             }
         }
+        val author = raw["author"] ?: ""
+        require(author is String && author.length <= 80 && author.none { it.isISOControl() })
         val clean = r.copy(
-            id = "$PREFIX$name/$key", source = RecipeSource.GITHUB, favorite = false, image = "",
+            id = prefix(name) + key, author = author.trim(), source = RecipeSource.GITHUB, favorite = false, image = "",
             devices = emptyList(), rating = 0.0, ratingCount = 0,
             servings = if ("servings" in raw) r.servings else 1,
             steps = r.steps.map { it.copy(needsReview = it.machine != null, reviewAlone = it.machine != null) },

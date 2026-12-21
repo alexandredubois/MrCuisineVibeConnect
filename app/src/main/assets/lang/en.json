@@ -1143,5 +1143,5 @@
   "Dépôt GitHub public. Placez les fichiers JSON Toque dans le dossier recettes/ de la branche par défaut.": "Public GitHub repository. Put Toque JSON files in the recettes/ folder on the default branch.",
   "Vérifier au démarrage puis toutes les heures": "Check at startup and then every hour",
   "Relier un dépôt": "Link a repository",
-  "Retirer les recettes GitHub du robot et garder vos copies personnelles ?": "Remove GitHub recipes from the robot and keep your personal copies?"
+  "Retirer les recettes de ce dépôt et garder vos copies personnelles ?": "Remove recipes from this repository and keep your personal copies?"
 }

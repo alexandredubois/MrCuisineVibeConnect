@@ -46,6 +46,19 @@ class GitHubRecipesTest {
         assertFalse(ChipSelection(github = true).tap(RecipeChip.MEALIE).github)
     }
 
+    @Test fun familyRecipesKeepTheirAuthorAndSource() {
+        val r = fetch(file.replace("\"source\"", "\"author\":\"  Mélanie  \",\"source\"")).recipes.single()
+        assertEquals("Mélanie", r.author)
+        assertEquals(name, GitHubRecipes.origin(r))
+        val index = SearchIndex(listOf(r))
+        assertEquals(r.id, index.search("melanie").single().entry.id)
+        assertEquals(r.id, index.search("chef").single().entry.id)
+        assertEquals("", fetch().recipes.single().author)
+        assertThrows(IllegalArgumentException::class.java) {
+            fetch(file.replace("\"source\"", "\"author\":42,\"source\""))
+        }
+    }
+
     @Test fun unchangedSkipsFiles() {
         var requests = 0
         assertNull(GitHubRecipes.fetch(name, sha) { _, _, _ -> requests++; sha })

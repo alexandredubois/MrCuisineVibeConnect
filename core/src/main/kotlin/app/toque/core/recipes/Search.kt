@@ -204,6 +204,10 @@ object SearchWords {
         }
         add(r.title, SearchIndex.W_TITLE)
         add(r.category, SearchIndex.W_TAG)
+        if (r.source == RecipeSource.GITHUB) {
+            add(r.author, SearchIndex.W_TAG)
+            add(GitHubRecipes.origin(r), SearchIndex.W_TAG)
+        }
         for (t in r.tags) add(t, SearchIndex.W_TAG)
         for (g in r.ingredients) for (i in g.items) add(i.name, SearchIndex.W_INGREDIENT)
         for (s in r.steps) add(s.text, SearchIndex.W_STEP)

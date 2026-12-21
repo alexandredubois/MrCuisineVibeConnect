@@ -713,13 +713,15 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     }
 
     /** Replace one complete, validated snapshot. Keep local favorites, notes and personal copies. */
-    fun replaceGitHub(recipes: List<Recipe>) {
-        require(recipes.all { it.source == RecipeSource.GITHUB && it.id.startsWith(GitHubRecipes.PREFIX) })
+    fun replaceGitHub(name: String, recipes: List<Recipe>) {
+        val prefix = GitHubRecipes.prefix(name)
+        require(recipes.all { it.source == RecipeSource.GITHUB && it.id.startsWith(prefix) })
         exec.submit {
             val db = helper.writableDatabase
             db.beginTransaction()
             try {
-                db.delete("recipes", "id LIKE ?", arrayOf(GitHubRecipes.PREFIX + "%"))
+                // Exact prefix comparison: "_" in repository names is a wildcard in SQL LIKE.
+                db.delete("recipes", "substr(id, 1, ?) = ?", arrayOf(prefix.length.toString(), prefix))
                 recipeCache.evictAll()
                 val now = System.currentTimeMillis()
                 for (recipe in recipes) writeRecipe(db, recipe, now)

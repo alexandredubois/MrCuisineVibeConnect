@@ -527,25 +527,37 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     private fun refreshGitHub() {
         if (!::gitPage.isInitialized) return
         val git = a.app.github
-        val linked = git.name.isNotEmpty()
+        val names = git.names
         gitPage.removeAllViews()
         gitPage.addView(hint(tr("Dépôt GitHub public. Placez les fichiers JSON Toque dans le dossier recettes/ de la branche par défaut.")), Ui.lp(t = 8, b = 8))
-        if (linked) {
-            gitPage.addView(Ui.text(c, git.name, 19f, Ui.TEXT))
+        if (names.isNotEmpty()) {
             gitPage.addView(toggle(tr("Vérifier au démarrage puis toutes les heures"), git.automatic) { git.automatic = it }, Ui.lp(t = 8))
         }
-        if (git.status.isNotEmpty()) gitPage.addView(hint(git.status), Ui.lp(t = 8))
-        if (git.busy) return
-        val row = Ui.horizontal(c)
-        gitPage.addView(row, Ui.lp(t = 12))
-        if (!linked) {
-            row.addView(Ui.button(c, tr("Relier un dépôt"), Ui.Style.PRIMARY, Icon.Kind.LINK) { linkGitHub() })
-            return
+        if (git.error.isNotEmpty()) gitPage.addView(hint(git.error), Ui.lp(t = 8))
+        if (git.busy) gitPage.addView(hint(tr("Synchronisation en cours…")), Ui.lp(t = 8))
+        else {
+            val row = Ui.horizontal(c)
+            row.addView(Ui.button(c, tr("Relier un dépôt"), Ui.Style.PRIMARY, Icon.Kind.LINK, height = 50, textSize = 17f) { linkGitHub() })
+            if (names.isNotEmpty()) row.addView(Ui.button(c, tr("Synchroniser"), Ui.Style.SECONDARY, Icon.Kind.SYNC, height = 50, textSize = 17f) {
+                git.syncAll()
+            }, Ui.lp(Ui.WRAP, Ui.WRAP, l = 8))
+            gitPage.addView(row, Ui.lp(t = 10))
         }
-        row.addView(Ui.button(c, tr("Synchroniser"), Ui.Style.PRIMARY, Icon.Kind.SYNC) { git.sync() })
-        row.addView(Ui.button(c, tr("Délier"), Ui.Style.GHOST, Icon.Kind.CLOSE) {
-            a.confirm("GitHub", tr("Retirer les recettes GitHub du robot et garder vos copies personnelles ?"), tr("Délier")) { git.unlink() }
-        }, Ui.lp(Ui.WRAP, Ui.WRAP, l = 12))
+        for (name in names) {
+            line(gitPage)
+            val title = Ui.text(c, name, 18f, Ui.TEXT)
+            val actions = Ui.horizontal(c)
+            if (!git.busy) {
+                actions.addView(Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.SYNC, height = 48, padH = 12) {
+                    git.sync(name)
+                }.apply { contentDescription = tr("Synchroniser") + " " + name })
+                actions.addView(Ui.button(c, tr("Délier"), Ui.Style.GHOST, Icon.Kind.CLOSE, height = 48, textSize = 16f, padH = 10) {
+                    a.confirm(name, tr("Retirer les recettes de ce dépôt et garder vos copies personnelles ?"), tr("Délier")) { git.unlink(name) }
+                })
+            }
+            gitPage.addView(setting(title, actions))
+            gitPage.addView(hint(git.status(name)), Ui.lp(b = 6))
+        }
     }
 
     private fun linkGitHub() {

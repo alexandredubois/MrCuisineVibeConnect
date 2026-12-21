@@ -94,7 +94,10 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe) : Screen(a) {
         val community = recipe.source == RecipeSource.COMMUNITY
         if (recipe.source == RecipeSource.USER) byline += tr("Ma recette")
         else if (recipe.source == RecipeSource.MEALIE) byline += tr("Depuis Mealie")
-        else if (recipe.source == RecipeSource.GITHUB) byline += "GitHub"
+        else if (recipe.source == RecipeSource.GITHUB) {
+            if (recipe.author.isNotBlank()) byline += tr("Par %s", recipe.author)
+            byline += "GitHub · " + app.toque.core.recipes.GitHubRecipes.origin(recipe)
+        }
         else if (recipe.source == RecipeSource.TANDOOR) byline += tr("Depuis Tandoor")
         else if (community) byline += if (recipe.author.isNotBlank()) tr("Communauté toqueapp.org · par %s", recipe.author) else tr("Communauté toqueapp.org")
         else if (recipe.author.isNotBlank()) byline += tr("Par %s", authorName(recipe.author))

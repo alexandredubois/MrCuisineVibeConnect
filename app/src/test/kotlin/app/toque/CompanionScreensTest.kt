@@ -523,6 +523,31 @@ class CompanionScreensTest {
         app.prefs.forgetMealie()
     }
 
+    @Test fun githubScreens() {
+        start()
+        val app = androidx_free_app()
+        val stores = app.getSharedPreferences("github-recipes", 0)
+        val name = "carnet-famille/mes-recettes"
+        stores.edit().putString("sha:$name", "a".repeat(40)).putString("sha:lili/desserts", "b".repeat(40))
+            .putString("status:$name", "Dernière synchro le 21/12 à 11:30")
+            .putString("status:lili/desserts", "Dernière synchro le 21/12 à 11:30").putBoolean("auto", false).commit()
+        val settings = SettingsScreen(activity, SettingsScreen.Family.RECIPES)
+        activity.push(settings)
+        idle(3)
+        openFamily(settings, "GitHub")
+        for (text in listOf(name, "lili/desserts", "Relier un dépôt", "Délier")) assertNotNull(text, findText(settings.view, text))
+        shot("github-depots")
+        val dish = Recipe("github-$name/sauce", "Sauce au yaourt et au citron", source = RecipeSource.GITHUB,
+            author = "Lili Citron", servings = 4, totalMinutes = 5,
+            ingredients = listOf(IngredientGroup(items = listOf(Ingredient("250", "g", "de yaourt nature"), Ingredient("20", "g", "de jus de citron")))),
+            steps = listOf(Step("Verser le yaourt dans le bol."), Step("Ajouter le jus de citron et remuer.")))
+        app.recipes.replaceGitHub(name, listOf(dish))
+        activity.push(RecipeScreen(activity, app.recipes.get(dish.id)!!))
+        assertNotNull(findText(activity.window.decorView, "Par Lili Citron"))
+        assertNotNull(findText(activity.window.decorView, "GitHub · $name"))
+        shot("github-auteur")
+    }
+
     /**
      * Soutien : la dernière famille du menu (11 lignes qui tiennent dans les 600 px), son code QR calculé à
      * l'ouverture seulement et lu tel qu'il est dessiné, et l'adresse écrite en clair.

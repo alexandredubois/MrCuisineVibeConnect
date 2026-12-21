@@ -19,6 +19,7 @@ import app.toque.core.recipes.StepMachine
 import app.toque.core.recipes.StepProgram
 import app.toque.core.recipes.SearchWords
 import app.toque.core.robot.RobotProfiles
+import app.toque.recipes.GitHubSync
 import app.toque.recipes.RecipeRepo
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -140,6 +141,58 @@ class RecipeRepoTest {
         RobotProfiles.active = RobotProfiles.MC_CONNECT
     }
 
+    @Test fun githubSyncIsolatesChangesFailuresAndUnlinks() {
+        val repo = newRepo()
+        repo.load()
+        waitFor("index") { repo.loaded }
+        val alice = "alice/mes_recettes"
+        val bob = "alice/mesxrecettes"
+        var revision = "a".repeat(40)
+        var broken = false
+        var downloads = 0
+        val sync = GitHubSync(app, repo, Logbook(app)) { url, _, _ ->
+            when {
+                url.endsWith("/HEAD") -> revision
+                url.contains("/trees/") -> """{"truncated":false,"tree":[{"path":"recettes/pain.json","type":"blob","mode":"100644"}]}"""
+                else -> {
+                    downloads++
+                    if (broken && url.contains("/$alice/")) error("bad file")
+                    """{"format":"toque-recettes-1","recipes":[{"id":"pain","author":"Lulu","title":"Pain $revision","steps":[{"text":"Servir"}]}]}"""
+                }
+            }
+        }
+        fun complete() = waitFor("GitHub") {
+            shadowOf(Looper.getMainLooper()).idle()
+            !sync.busy
+        }
+        sync.sync(alice)
+        complete()
+        sync.sync(bob)
+        complete()
+        assertEquals(2, sync.names.size)
+        assertEquals(2, repo.ids().size)
+        sync.syncAll()
+        complete()
+        assertEquals(2, downloads)
+        val old = revision
+        revision = "b".repeat(40)
+        broken = true
+        sync.syncAll()
+        complete()
+        assertEquals("Pain $old", repo.get("github-$alice/pain")?.title)
+        assertEquals("Pain $revision", repo.get("github-$bob/pain")?.title)
+        assertEquals("Lulu", repo.get("github-$bob/pain")?.author)
+        broken = false
+        sync.syncAll()
+        complete()
+        assertEquals("Pain $revision", repo.get("github-$alice/pain")?.title)
+        assertEquals(5, downloads)
+        sync.unlink(alice)
+        complete()
+        assertEquals(listOf(bob), sync.names)
+        assertEquals(setOf("github-$bob/pain"), repo.ids())
+    }
+
     @Test fun githubMirrorKeepsPersonalAndStockRecipesSeparate() {
         val repo = newRepo()
         repo.load()
@@ -148,17 +201,21 @@ class RecipeRepoTest {
         val mine = Recipe("perso-pain", "Mon pain", source = RecipeSource.USER)
         val lidl = Recipe("lidl-1", "Pain complet")
         repo.upsertAll(listOf(mine))
-        repo.replaceGitHub(listOf(dish))
+        repo.replaceGitHub("chef/recettes", listOf(dish))
         repo.setFavorite(dish.id, true)
         repo.setAdjustments(dish.id, RecipeAdjustments(note = "test"))
         repo.replaceAll(listOf(lidl))
         repo.removeAllExcept(setOf(lidl.id))
         assertEquals(setOf(dish.id, mine.id, lidl.id), repo.ids())
-        repo.replaceGitHub(listOf(dish.copy(title = "Pain de campagne")))
+        repo.replaceGitHub("chef/recettes", listOf(dish.copy(title = "Pain de campagne")))
         assertEquals("Pain de campagne", repo.get(dish.id)?.title)
         assertTrue(repo.isFavorite(dish.id))
         assertEquals("test", repo.adjustmentsOf(dish.id).note)
-        repo.replaceGitHub(emptyList())
+        val other = dish.copy(id = "github-chef/recettes2/pain")
+        repo.replaceGitHub("chef/recettes2", listOf(other))
+        repo.replaceGitHub("chef/recettes", emptyList())
+        assertEquals(setOf(mine.id, lidl.id, other.id), repo.ids())
+        repo.replaceGitHub("chef/recettes2", emptyList())
         assertEquals(setOf(mine.id, lidl.id), repo.ids())
     }
 

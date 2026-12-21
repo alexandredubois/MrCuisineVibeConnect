@@ -1,11 +1,12 @@
 package app.toque.recipes
 
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import app.toque.ExtraRoots
 import app.toque.TimeSync
-import app.toque.ToqueApp
+import app.toque.Logbook
 import app.toque.core.i18n.tr
 import app.toque.core.recipes.GitHubRecipes
 import java.io.ByteArrayOutputStream
@@ -16,19 +17,34 @@ import javax.net.ssl.HttpsURLConnection
 import kotlin.concurrent.thread
 
 /** One writer for manual sync, foreground polling and unlink. Operations start on the main thread. */
-class GitHubSync(private val app: ToqueApp) {
+class GitHubSync(
+    private val app: Context,
+    private val recipes: RecipeRepo,
+    private val log: Logbook,
+    private val download: ((String, Int, String) -> String)? = null,
+) {
     private val store = app.getSharedPreferences("github-recipes", 0)
     private val main = Handler(Looper.getMainLooper())
     private val listeners = mutableSetOf<() -> Unit>()
-    private var nextCheck = 0L
-    val name get() = store.getString("name", "").orEmpty()
+    private val nextCheck = mutableMapOf<String, Long>()
+    // A preference entry per repository. Migrate the first single-repository prototype once.
+    init {
+        val old = store.getString("name", null)
+        if (old != null && GitHubRecipes.repository(old) == old) {
+            store.edit().putString("sha:$old", "").remove("name").remove("commit").remove("status").apply()
+        }
+    }
+
+    val names: List<String> get() = store.all.keys.filter { it.startsWith("sha:") }.map { it.substring(4) }.sorted()
+    var error = ""
+        private set
     var busy = false
         private set
     var automatic: Boolean
         get() = store.getBoolean("auto", true)
         set(value) { store.edit().putBoolean("auto", value).apply() }
 
-    val status get() = if (busy) tr("Synchronisation en cours…") else store.getString("status", "").orEmpty()
+    fun status(name: String): String = store.getString("status:$name", "").orEmpty()
 
     fun onChange(listener: () -> Unit): () -> Unit {
         listeners.add(listener)
@@ -39,43 +55,53 @@ class GitHubSync(private val app: ToqueApp) {
 
     /** Called by the foreground minute timer, including after a cold launch. */
     fun consider() {
-        if (automatic && name.isNotEmpty() && TimeSync.plausible() && SystemClock.elapsedRealtime() >= nextCheck) sync()
+        if (!automatic || busy || !TimeSync.plausible()) return
+        val now = SystemClock.elapsedRealtime()
+        runTask(names.filter { now >= (nextCheck[it] ?: 0L) })
     }
 
-    fun unlink() = runTask {
-        app.recipes.replaceGitHub(emptyList())
-        store.edit().clear().commit()
-    }
+    fun unlink(name: String) = runTask(listOf(name), remove = true)
+    fun sync(name: String) = runTask(listOf(name))
+    fun syncAll() = runTask(names)
 
-    fun sync(repository: String = name) = runTask {
-        val old = if (repository == name) store.getString("commit", "").orEmpty() else ""
-        val snapshot = GitHubRecipes.fetch(repository, old, ::get)
-        val edit = store.edit()
-        if (snapshot != null) {
-            app.recipes.replaceGitHub(snapshot.recipes)
-            edit.putString("name", repository).putString("commit", snapshot.sha)
-        }
+    private fun update(name: String) {
+        val old = store.getString("sha:$name", "").orEmpty()
+        val snapshot = GitHubRecipes.fetch(name, old, download ?: ::get)
+        if (snapshot != null) recipes.replaceGitHub(name, snapshot.recipes)
         val stamp = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date())
-        edit.putString("status", tr("Dernière synchro le %s", stamp)).commit()
+        store.edit().putString("sha:$name", snapshot?.sha ?: old)
+            .putString("status:$name", tr("Dernière synchro le %s", stamp)).commit()
     }
 
-    private fun runTask(work: () -> Unit) {
-        if (busy) return
+    private fun runTask(targets: List<String>, remove: Boolean = false) {
+        if (busy || targets.isEmpty()) return
         busy = true
+        error = ""
         changed()
         thread(name = "toque-github") {
-            var ok = false
+            val due = mutableMapOf<String, Long>()
+            var failure = ""
             try {
-                work()
-                ok = true
-            } catch (e: Exception) {
-                val detail = e.message.orEmpty().take(160)
-                app.log.write("GitHub", e.toString() + " " + e.cause)
-                store.edit().putString("status", tr("Synchronisation impossible : %s", detail)).apply()
+                for (name in targets) {
+                    try {
+                        if (remove) {
+                            recipes.replaceGitHub(name, emptyList())
+                            store.edit().remove("sha:$name").remove("status:$name").commit()
+                        } else update(name)
+                        due[name] = SystemClock.elapsedRealtime() + 3_600_000L
+                    } catch (e: Exception) {
+                        log.write("GitHub", "$name $e " + e.cause)
+                        val message = tr("Synchronisation impossible : %s", e.message.orEmpty().take(160))
+                        if (name in names) store.edit().putString("status:$name", message).apply()
+                        else failure = "$name · $message"
+                        due[name] = SystemClock.elapsedRealtime() + 900_000L
+                    }
+                }
             } finally {
                 main.post {
-                    nextCheck = SystemClock.elapsedRealtime() + if (ok) 3_600_000L else 900_000L
+                    if (remove) nextCheck.keys.removeAll(targets.toSet()) else nextCheck.putAll(due)
                     busy = false
+                    error = failure
                     changed()
                 }
             }
