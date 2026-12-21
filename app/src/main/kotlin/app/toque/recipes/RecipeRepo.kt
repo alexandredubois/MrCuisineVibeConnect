@@ -10,6 +10,7 @@ import android.os.SystemClock
 import app.toque.Logbook
 import app.toque.core.mealie.MealieRecipes
 import app.toque.core.tandoor.TandoorRecipes
+import app.toque.core.recipes.GitHubRecipes
 import app.toque.core.recipes.CommunityRecipes
 import app.toque.core.recipes.IndexedRecipe
 import app.toque.core.recipes.OwnStepSettings
@@ -439,7 +440,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         v.put("title", r.title)
         v.put("json", RecipeCodec.encode(clean))
         v.put("updated", now)
-        db.insertWithOnConflict("recipes", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+        check(db.insertWithOnConflict("recipes", null, v, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
         recipeCache.remove(r.id)
         if (summariesOk) {
             // Sans fiche (erreur), la recette est simplement refaite au prochain démarrage.
@@ -676,8 +677,9 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         val before = titles(db)
         db.beginTransaction()
         try {
-            db.delete("recipes", "id NOT LIKE ? AND id NOT LIKE ? AND id NOT LIKE ?",
-                arrayOf(UserRecipes.ID_PREFIX + "%", CommunityRecipes.ID_PREFIX + "%", MealieRecipes.ID_PREFIX + "%", TandoorRecipes.ID_PREFIX + "%"))
+            val protected = listOf(UserRecipes.ID_PREFIX, CommunityRecipes.ID_PREFIX, MealieRecipes.ID_PREFIX,
+                TandoorRecipes.ID_PREFIX, GitHubRecipes.PREFIX)
+            db.delete("recipes", protected.joinToString(" AND ") { "id NOT LIKE ?" }, protected.map { "$it%" }.toTypedArray())
             recipeCache.evictAll()
             val now = System.currentTimeMillis()
             for (r in recipes) {
@@ -707,6 +709,25 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
             }
             pruneStepSettings(db, recipes)
             if (rebuild) reloadNow()
+        }.get()
+    }
+
+    /** Replace one complete, validated snapshot. Keep local favorites, notes and personal copies. */
+    fun replaceGitHub(recipes: List<Recipe>) {
+        require(recipes.all { it.source == RecipeSource.GITHUB && it.id.startsWith(GitHubRecipes.PREFIX) })
+        exec.submit {
+            val db = helper.writableDatabase
+            db.beginTransaction()
+            try {
+                db.delete("recipes", "id LIKE ?", arrayOf(GitHubRecipes.PREFIX + "%"))
+                recipeCache.evictAll()
+                val now = System.currentTimeMillis()
+                for (recipe in recipes) writeRecipe(db, recipe, now)
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+            reloadNow()
         }.get()
     }
 
@@ -818,7 +839,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         }.get()
     }
 
-    private fun isLidl(id: String) = !UserRecipes.isUser(id) && !CommunityRecipes.isCommunity(id) && !MealieRecipes.isMealie(id) && !TandoorRecipes.isTandoor(id)
+    private fun isLidl(id: String) = !UserRecipes.isUser(id) && !CommunityRecipes.isCommunity(id) && !MealieRecipes.isMealie(id) && !TandoorRecipes.isTandoor(id) && !id.startsWith(GitHubRecipes.PREFIX)
 
     /**
      * Enregistre une recette perso (nouvelle ou modifiée) sans attendre : elle est lisible ([get]) et

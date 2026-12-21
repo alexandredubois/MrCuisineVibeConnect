@@ -1138,5 +1138,10 @@
   "Certificat du serveur Tandoor non reconnu": "Nie rozpoznano certyfikatu serwera Tandoor",
   "Source": "Źródło",
   "fin %s": "koniec %s",
-  "fin estimée vers %s": "przewidywany koniec ok. %s"
+  "fin estimée vers %s": "przewidywany koniec ok. %s",
+  "Modifier une copie personnelle de cette recette GitHub ?": "Edytować własną kopię przepisu z GitHub?",
+  "Dépôt GitHub public. Placez les fichiers JSON Toque dans le dossier recettes/ de la branche par défaut.": "Publiczne repozytorium GitHub. Umieść pliki JSON Toque w folderze recettes/ na domyślnej gałęzi.",
+  "Vérifier au démarrage puis toutes les heures": "Sprawdź po uruchomieniu, a potem co godzinę",
+  "Relier un dépôt": "Połącz repozytorium",
+  "Retirer les recettes GitHub du robot et garder vos copies personnelles ?": "Usunąć przepisy z GitHub z robota i zachować własne kopie?"
 }

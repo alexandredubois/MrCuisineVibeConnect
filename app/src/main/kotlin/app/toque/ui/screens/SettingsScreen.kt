@@ -59,7 +59,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     enum class Family { SCREEN, KNOB_SOUNDS, RECIPES, COOKING, SAFETY, PHONE, LANGUAGE_TIME, UPDATES, ADVANCED, SUPPORT }
 
     /** D'où viennent les recettes : une pastille chacune, en haut de la famille « Recettes ». Mealie est dans « Autres ». */
-    private enum class Source { LIDL, SITE, MEALIE, TANDOOR, MINE, STOCK }
+    private enum class Source { LIDL, SITE, MEALIE, TANDOOR, GITHUB, MINE, STOCK }
 
     override val title = tr("Réglages")
     /** La famille ouverte. */
@@ -120,6 +120,8 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     private lateinit var siteBtn: View
     private lateinit var mealieText: TextView
     private lateinit var mealieButtons: LinearLayout
+    private lateinit var gitPage: LinearLayout
+    private var unsubGitHub: (() -> Unit)? = null
     private lateinit var tandoorText: TextView
     private lateinit var tandoorButtons: LinearLayout
     /** Code QR de la page « Soutien » : calculé à la première ouverture de la famille seulement. */
@@ -367,6 +369,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
                 Source.SITE -> communityPage(page)
                 Source.MEALIE -> mealiePage(page)
                 Source.TANDOOR -> tandoorPage(page)
+                Source.GITHUB -> gitPage = page
                 Source.MINE -> myRecipesPage(page)
                 Source.STOCK -> stockAppPage(page)
             }
@@ -384,6 +387,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
                 Source.SITE -> "toqueapp.org"
                 Source.MEALIE -> "Mealie"
                 Source.TANDOOR -> "Tandoor"
+                Source.GITHUB -> "GitHub"
                 Source.MINE -> tr("Mes recettes")
                 Source.STOCK -> tr("Appli d'origine")
             }, source == s) { source = s; renderSources() }.apply { setPadding(Ui.u(15), Ui.u(10), Ui.u(15), Ui.u(10)) },
@@ -518,6 +522,57 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
                 a.toast(tr("Serveur Mealie délié"))
             }
         })
+    }
+
+    private fun refreshGitHub() {
+        if (!::gitPage.isInitialized) return
+        val git = a.app.github
+        val linked = git.name.isNotEmpty()
+        gitPage.removeAllViews()
+        gitPage.addView(hint(tr("Dépôt GitHub public. Placez les fichiers JSON Toque dans le dossier recettes/ de la branche par défaut.")), Ui.lp(t = 8, b = 8))
+        if (linked) {
+            gitPage.addView(Ui.text(c, git.name, 19f, Ui.TEXT))
+            gitPage.addView(toggle(tr("Vérifier au démarrage puis toutes les heures"), git.automatic) { git.automatic = it }, Ui.lp(t = 8))
+        }
+        if (git.status.isNotEmpty()) gitPage.addView(hint(git.status), Ui.lp(t = 8))
+        if (git.busy) return
+        val row = Ui.horizontal(c)
+        gitPage.addView(row, Ui.lp(t = 12))
+        if (!linked) {
+            row.addView(Ui.button(c, tr("Relier un dépôt"), Ui.Style.PRIMARY, Icon.Kind.LINK) { linkGitHub() })
+            return
+        }
+        row.addView(Ui.button(c, tr("Synchroniser"), Ui.Style.PRIMARY, Icon.Kind.SYNC) { git.sync() })
+        row.addView(Ui.button(c, tr("Délier"), Ui.Style.GHOST, Icon.Kind.CLOSE) {
+            a.confirm("GitHub", tr("Retirer les recettes GitHub du robot et garder vos copies personnelles ?"), tr("Délier")) { git.unlink() }
+        }, Ui.lp(Ui.WRAP, Ui.WRAP, l = 12))
+    }
+
+    private fun linkGitHub() {
+        val input = EditText(c).apply {
+            hint = "compte/mes-recettes"
+            setTextColor(Ui.TEXT)
+            setHintTextColor(Ui.TEXT3)
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_DONE
+        }
+        fun save() {
+            val name = app.toque.core.recipes.GitHubRecipes.repository(input.text.toString())
+            if (name == null) { input.error = "github.com → compte/mes-recettes"; return }
+            a.closeOverlay()
+            a.app.github.sync(name)
+        }
+        input.setOnEditorActionListener { _, action, _ ->
+            if (action == EditorInfo.IME_ACTION_DONE) { save(); true } else false
+        }
+        Ui.showInputOverlay(a, "GitHub", input) {
+            addView(input, Ui.lp(t = 8, b = 12))
+            val row = Ui.horizontal(c)
+            row.addView(Ui.button(c, tr("Annuler"), Ui.Style.GHOST) { a.closeOverlay() })
+            row.addView(Ui.button(c, tr("Relier un dépôt"), Ui.Style.PRIMARY, Icon.Kind.LINK) { save() })
+            addView(row)
+        }
     }
 
     /** A self-hosted Tandoor Recipes server: its recipes arrive read-only, settings proposed for review. */
@@ -1446,6 +1501,8 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         unsubSync = SyncProgress.onChange { refreshSync() }
         unsubSite = a.app.site.onChange { renderAccount(); refreshSite() }
         unsubMealie = a.app.mealie.onChange { refreshMealie() }
+        refreshGitHub()
+        unsubGitHub = a.app.github.onChange { refreshGitHub() }
         unsubTandoor = a.app.tandoor.onChange { refreshTandoor() }
         refreshStandby()
         KeyboardJob.onChange = followKeyboards
@@ -1488,6 +1545,8 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         unsubSite = null
         unsubMealie?.invoke()
         unsubMealie = null
+        unsubGitHub?.invoke()
+        unsubGitHub = null
         unsubTandoor?.invoke()
         unsubTandoor = null
     }

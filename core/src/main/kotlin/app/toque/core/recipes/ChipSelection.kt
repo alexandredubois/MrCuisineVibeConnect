@@ -71,11 +71,12 @@ data class ChipSelection(
     val mealie: Boolean = false,
     /** Recipes of a Tandoor server; never with another origin. */
     val tandoor: Boolean = false,
+    val github: Boolean = false,
 ) {
     /** Aucun filtre ni vue : « Toutes ». */
     val isAll: Boolean get() = usage == null && !hasFilters
 
-    val hasFilters: Boolean get() = category.isNotEmpty() || quick || favorites || user || community || mealie || tandoor
+    val hasFilters: Boolean get() = category.isNotEmpty() || quick || favorites || user || community || mealie || tandoor || github
 
     val byUsage: Boolean get() = usage != null
 
@@ -88,6 +89,7 @@ data class ChipSelection(
         RecipeChip.Kind.COMMUNITY -> community
         RecipeChip.Kind.MEALIE -> mealie
         RecipeChip.Kind.TANDOOR -> tandoor
+        RecipeChip.Kind.GITHUB -> github
         RecipeChip.Kind.QUICK -> quick
         RecipeChip.Kind.CATEGORY -> category.isNotEmpty() && category == chip.category
     }
@@ -104,10 +106,11 @@ data class ChipSelection(
             RecipeChip.Kind.ALL -> ChipSelection()
             RecipeChip.Kind.RECENT, RecipeChip.Kind.FREQUENT -> if (usage == chip.kind) ChipSelection() else ChipSelection(usage = chip.kind)
             RecipeChip.Kind.FAVORITES -> filters.copy(favorites = !filters.favorites)
-            RecipeChip.Kind.USER -> filters.copy(user = !filters.user, community = false, mealie = false, tandoor = false)
-            RecipeChip.Kind.COMMUNITY -> filters.copy(community = !filters.community, user = false, mealie = false, tandoor = false)
-            RecipeChip.Kind.MEALIE -> filters.copy(mealie = !filters.mealie, user = false, community = false, tandoor = false)
-            RecipeChip.Kind.TANDOOR -> filters.copy(tandoor = !filters.tandoor, user = false, community = false, mealie = false)
+            RecipeChip.Kind.USER -> filters.copy(user = !filters.user, community = false, mealie = false, tandoor = false, github = false)
+            RecipeChip.Kind.COMMUNITY -> filters.copy(community = !filters.community, user = false, mealie = false, tandoor = false, github = false)
+            RecipeChip.Kind.MEALIE -> filters.copy(mealie = !filters.mealie, user = false, community = false, tandoor = false, github = false)
+            RecipeChip.Kind.TANDOOR -> filters.copy(tandoor = !filters.tandoor, user = false, community = false, mealie = false, github = false)
+            RecipeChip.Kind.GITHUB -> filters.copy(github = !filters.github, user = false, community = false, mealie = false, tandoor = false)
             RecipeChip.Kind.QUICK -> filters.copy(quick = !filters.quick)
             RecipeChip.Kind.CATEGORY -> filters.copy(category = if (filters.category == chip.category) "" else chip.category)
         }
@@ -117,13 +120,13 @@ data class ChipSelection(
     val filter: RecipeFilter get() = RecipeFilter(
         category = category,
         favoritesOnly = favorites,
-        source = if (user) RecipeSource.USER else if (community) RecipeSource.COMMUNITY else if (mealie) RecipeSource.MEALIE else if (tandoor) RecipeSource.TANDOOR else null,
+        source = if (user) RecipeSource.USER else if (community) RecipeSource.COMMUNITY else if (mealie) RecipeSource.MEALIE else if (tandoor) RecipeSource.TANDOOR else if (github) RecipeSource.GITHUB else null,
         maxMinutes = if (quick) RecipeChip.QUICK_MINUTES else 0,
     )
 
     /** Les pastilles à montrer (celles de [RecipeChip.list]), la pastille d'origine allumée gardée. */
     fun chips(index: SearchIndex): List<RecipeChip> {
-        val origin = if (user) RecipeChip.USER else if (community) RecipeChip.COMMUNITY else if (mealie) RecipeChip.MEALIE else if (tandoor) RecipeChip.TANDOOR else null
+        val origin = if (user) RecipeChip.USER else if (community) RecipeChip.COMMUNITY else if (mealie) RecipeChip.MEALIE else if (tandoor) RecipeChip.TANDOOR else if (github) RecipeChip.GITHUB else null
         val out = ArrayList(RecipeChip.list(index, origin))
         // Catégorie choisie disparue du catalogue (ou au-delà des premières) : reste visible pour l'éteindre.
         if (category.isNotEmpty() && out.none { it.kind == RecipeChip.Kind.CATEGORY && it.category == category }) out += RecipeChip.category(category)

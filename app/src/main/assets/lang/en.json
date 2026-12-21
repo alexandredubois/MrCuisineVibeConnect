@@ -1138,5 +1138,10 @@
   "Certificat du serveur Tandoor non reconnu": "Tandoor server certificate not recognised",
   "Source": "Source",
   "fin %s": "ends %s",
-  "fin estimée vers %s": "estimated end around %s"
+  "fin estimée vers %s": "estimated end around %s",
+  "Modifier une copie personnelle de cette recette GitHub ?": "Edit a personal copy of this GitHub recipe?",
+  "Dépôt GitHub public. Placez les fichiers JSON Toque dans le dossier recettes/ de la branche par défaut.": "Public GitHub repository. Put Toque JSON files in the recettes/ folder on the default branch.",
+  "Vérifier au démarrage puis toutes les heures": "Check at startup and then every hour",
+  "Relier un dépôt": "Link a repository",
+  "Retirer les recettes GitHub du robot et garder vos copies personnelles ?": "Remove GitHub recipes from the robot and keep your personal copies?"
 }

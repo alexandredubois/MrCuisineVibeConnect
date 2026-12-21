@@ -140,6 +140,28 @@ class RecipeRepoTest {
         RobotProfiles.active = RobotProfiles.MC_CONNECT
     }
 
+    @Test fun githubMirrorKeepsPersonalAndStockRecipesSeparate() {
+        val repo = newRepo()
+        repo.load()
+        waitFor("index") { repo.loaded }
+        val dish = Recipe("github-chef/recettes/pain", "Pain", source = RecipeSource.GITHUB)
+        val mine = Recipe("perso-pain", "Mon pain", source = RecipeSource.USER)
+        val lidl = Recipe("lidl-1", "Pain complet")
+        repo.upsertAll(listOf(mine))
+        repo.replaceGitHub(listOf(dish))
+        repo.setFavorite(dish.id, true)
+        repo.setAdjustments(dish.id, RecipeAdjustments(note = "test"))
+        repo.replaceAll(listOf(lidl))
+        repo.removeAllExcept(setOf(lidl.id))
+        assertEquals(setOf(dish.id, mine.id, lidl.id), repo.ids())
+        repo.replaceGitHub(listOf(dish.copy(title = "Pain de campagne")))
+        assertEquals("Pain de campagne", repo.get(dish.id)?.title)
+        assertTrue(repo.isFavorite(dish.id))
+        assertEquals("test", repo.adjustmentsOf(dish.id).note)
+        repo.replaceGitHub(emptyList())
+        assertEquals(setOf(mine.id, lidl.id), repo.ids())
+    }
+
     @Test fun migrationKeepsOwnerDataAndGivesTheSameSearch() {
         val list = catalogue(260)
         val favs = setOf("r3", "perso-r7", "r100")

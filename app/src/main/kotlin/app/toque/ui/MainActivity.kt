@@ -501,6 +501,7 @@ class MainActivity : Activity() {
         override fun run() {
             SyncService.reportUi(standby.idleMs, snapshot.busy || current is CookScreen || current?.keepAwake == true)
             SyncService.consider(this@MainActivity)
+            if (!snapshot.busy && current !is CookScreen && current?.keepAwake != true) app.github.consider()
             root.postDelayed(this, 60_000)
         }
     }
