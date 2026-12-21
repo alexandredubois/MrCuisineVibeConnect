@@ -126,6 +126,7 @@ class MainActivity : Activity() {
     val snapshot: Snapshot get() = app.machine.snapshot
     val asleep: Boolean get() = standby.asleep
     val overlayShown: Boolean get() = overlay.visibility == View.VISIBLE
+    val delayBlocked: Boolean get() = overlayShown || asleep || timerAlarm.shown
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -514,6 +515,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        (current as? app.toque.ui.screens.DelayedStartScreen)?.cancel()
         main.removeCallbacks(knobLongPressRunnable)
         super.onPause()
     }
@@ -555,6 +557,7 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) (current as? app.toque.ui.screens.DelayedStartScreen)?.cancel()
         if (hasFocus) {
             immersive()
             // Smart : la rotation du système reste sur le paysage de Toque (#59). Rien sur le Connect.

@@ -243,6 +243,18 @@ distributions pas encore essayées.
   Programmes montre les programmes choisis, dans votre ordre (▲ ▼, *Réglages › Cuisson › Programmes*).
   Le temps, la température et la vitesse de la cuisson manuelle se tapent aussi au **pavé numérique**
   (un appui sur la valeur), ramenés dans les bornes de l'écran.
+- **Départ différé sous surveillance (Connect)**. Dans *Programmes → Vapeur*, choisir la durée puis
+  *Différer*. En cuisson manuelle, régler une température et la vitesse à 0 avant de toucher *Différer*.
+  Régler le délai de 5 min à 9 h avec la molette ou les touches − et +, ou choisir un raccourci.
+  Le pas passe de 5 à 15 min à partir de 1 h puis à 30 min à partir de 2 h. Ne pas laisser d’aliments
+  périssables à température ambiante. Vérifier le niveau d’eau et le couvercle, puis toucher
+  *Programmer le départ*. Rester sur place et surveiller le robot pendant l’attente et la cuisson.
+  Ne jamais le laisser branché sans surveillance.
+  Le départ est automatique tant que le compte à rebours reste affiché. *Annuler le départ*, quitter
+  cet écran, ouvrir le couvercle ou perdre la liaison annule le départ. Aucun rattrapage après
+  redémarrage. À 11 h, un délai de 30 min lance la vapeur à 11 h 30. Avec 20 min de cuisson et un
+  préchauffage de 10 min au plus, la fin est estimée vers midi. En manuel, la montée en température
+  est comprise dans la durée.
 - **Hors ligne** : tout fonctionne sans réseau (plus de « serveur injoignable » au démarrage).
 - **Heure toujours juste** : le fuseau horaire est trouvé d'après la connexion Internet et l'heure
   vient du réseau (le robot n'a pas de pile d'horloge). Juste après l'allumage, l'horloge est réglée

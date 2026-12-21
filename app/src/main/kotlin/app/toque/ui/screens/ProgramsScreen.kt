@@ -40,6 +40,7 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
         var temp: TextView? = null
         lateinit var card: LinearLayout
         lateinit var start: View
+        var delay: View? = null
         lateinit var minusIcon: Icon
         lateinit var plusIcon: Icon
     }
@@ -145,6 +146,12 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
             badge.addView(Icon(c, p.icon, Ui.ACCENT_INK), Ui.flp(Ui.u(32), Ui.u(32), Gravity.CENTER))
             val head = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
             head.addView(badge, LinearLayout.LayoutParams(Ui.u(56), Ui.u(56)))
+            if (p.feature == Feature.STEAM && RobotProfiles.active == RobotProfiles.MC_CONNECT) {
+                p.delay = Ui.button(c, tr("Différer"), Ui.Style.GHOST, Icon.Kind.TIMER, height = 50, textSize = 16f, padH = 4) {
+                    if (!a.snapshot.busy) a.push(DelayedStartScreen(a, p.make(p.seconds * 1000L, p.celsius)))
+                }
+                head.addView(p.delay, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { leftMargin = Ui.u(10) })
+            }
             if (i == cleaning) rinseRecipe()?.let { r ->
                 // La recette de rinçage du catalogue Lidl, quand elle est synchronisée : à droite de la pastille,
                 // pour ne pas allonger la carte (sous le texte, elle poussait « Démarrer » hors de la carte).
@@ -269,7 +276,10 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
     }
 
     override fun onSnapshot(s: Snapshot) {
-        for (p in progs) Ui.setButtonEnabled(p.start, !s.busy)
+        for (p in progs) {
+            Ui.setButtonEnabled(p.start, !s.busy)
+            p.delay?.let { Ui.setButtonEnabled(it, !s.busy) }
+        }
         turbo.isEnabled = !s.busy || s.turboActive
         turbo.alpha = if (turbo.isEnabled) 1f else 0.35f
     }

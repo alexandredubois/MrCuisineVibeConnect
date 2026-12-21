@@ -20,6 +20,8 @@ object Ipc {
     const val REGISTER = 1
     const val UNREGISTER = 2
     const val START_JOB = 10
+    const val DELAY_DUE = "delayDue"
+    const val DELAY_PREHEAT = "preheatDelay"
     const val PAUSE = 11
     const val RESUME = 12
     const val STOP = 13

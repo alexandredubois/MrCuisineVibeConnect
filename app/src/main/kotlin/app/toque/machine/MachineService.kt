@@ -1,5 +1,7 @@
 package app.toque.machine
 
+import app.toque.core.machine.DelayedStart
+import app.toque.core.machine.Programs
 import android.annotation.TargetApi
 import android.app.Notification
 import android.app.NotificationChannel
@@ -296,7 +298,18 @@ class MachineService : Service() {
             Ipc.START_JOB -> {
                 val spec = Ipc.bundleToJob(data)
                 if (spec == null) reply(to, id, Verdict.refuse("ipc", tr("Programme illisible")))
-                else l.post { c -> reply(to, id, c.startJob(spec)) }
+                else if (data.containsKey(Ipc.DELAY_DUE)) {
+                    // Contrôle final dans la boucle machine, même si la commande a attendu dans la file.
+                    val due = data.getLong(Ipc.DELAY_DUE)
+                    val preheat = data.getBoolean(Ipc.DELAY_PREHEAT)
+                    l.post { c ->
+                        val reason = DelayedStart.refusal(c.snapshot())
+                        if (android.os.SystemClock.elapsedRealtime() - due !in 0..DelayedStart.GRACE ||
+                            reason != null || !DelayedStart.eligible(spec))
+                            reply(to, id, Verdict.refuse("delay", reason ?: tr("Départ différé annulé")))
+                        else reply(to, id, c.startJob(if (preheat) Programs.withSteamPreheat(spec) else spec))
+                    }
+                } else l.post { c -> reply(to, id, c.startJob(spec)) }
             }
             Ipc.PAUSE -> l.post { c -> reply(to, id, c.pause()) }
             Ipc.SKIP_PREHEAT -> l.post { c -> reply(to, id, c.skipPreheat()) }

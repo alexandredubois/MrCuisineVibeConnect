@@ -231,6 +231,15 @@ distributions not tested yet.
   shows the programs you choose, in your order (▲ ▼, *Settings › Cooking › Programs*). Manual
   cooking's time, temperature and speed can also be typed on a **keypad** (tap the value), brought
   within the screen's bounds.
+- **Supervised delayed start (Connect)**. In *Programs → Steam*, set the cooking time and tap
+  *Delay*. In manual cooking, set a temperature and speed 0 first. Choose a delay from 5 minutes to 9 hours with
+  the knob, − and + or a preset. Steps increase from 5 to 15 minutes at one hour and to 30 minutes at
+  two hours. Do not leave perishable food at room temperature. Check the water level and lid before tapping *Schedule start*. Stay with the
+  appliance throughout the countdown and cooking. Never leave it plugged in unattended.
+  Heating starts automatically while the countdown remains visible. Tap *Cancel start* to cancel.
+  Leaving the screen, opening the lid or losing the connection also cancels it. It never resumes
+  after a restart. A 30-minute delay at 11:00 starts steaming at 11:30. With 20 minutes of cooking
+  and up to 10 minutes of preheating, expect to finish around noon. Manual cooking includes heat-up.
 - **Offline**: everything works without a network (no more "server unreachable" at startup).
 - **Always the right time**: the time zone comes from the Internet connection and the time from
   the network (the robot has no clock battery). Right after power-on, the clock is set from the

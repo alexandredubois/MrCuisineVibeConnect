@@ -74,6 +74,7 @@ class ManualScreen(
     private lateinit var accRow: LinearLayout
     private lateinit var ring: TempRing
     private lateinit var weight: TextView
+    private var delayBtn: View? = null
     private lateinit var startBtn: LinearLayout
     private lateinit var hint: TextView
     private lateinit var turbo: HoldButton
@@ -141,7 +142,17 @@ class ManualScreen(
         hint = Ui.text(c, "", 16f, Ui.WARN).apply { gravity = Gravity.CENTER }
         right.addView(hint, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
         val balanceBtn = Ui.button(c, tr("Balance"), Ui.Style.SECONDARY, Icon.Kind.SCALE, height = 64, textSize = 18f) { a.push(ScaleScreen(a)) }
-        right.addView(balanceBtn, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
+        val tools = Ui.horizontal(c)
+        tools.addView(balanceBtn, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        if (onPick == null && RobotProfiles.active == RobotProfiles.MC_CONNECT) {
+            balanceBtn.setPadding(0, 0, 0, 0)
+            delayBtn = Ui.button(c, tr("Différer"), Ui.Style.SECONDARY, Icon.Kind.TIMER, textSize = 17f, padH = 2) {
+                val job = spec()
+                if (app.toque.core.machine.DelayedStart.eligible(job)) a.push(DelayedStartScreen(a, job))
+                else a.toast(tr("Réglez une température et la vitesse à 0 pour différer la chauffe."), Ui.WARN)
+            }.also { tools.addView(it, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { leftMargin = Ui.u(8) }) }
+        }
+        right.addView(tools, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
         startBtn = if (onPick != null) Ui.button(c, tr("Utiliser ce réglage"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 80, textSize = 22f) { start() }
         else Ui.button(c, tr("Démarrer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 80, textSize = 24f) { start() }
         right.addView(startBtn, Ui.lp(Ui.MATCH, Ui.WRAP, t = 12))
@@ -363,6 +374,7 @@ class ManualScreen(
         val busy = s.busy
         // En pause aussi : la reprise est dans la barre du bas (et sur la molette), pas de second bouton ici.
         startBtn.visibility = if (busy) View.GONE else View.VISIBLE
+        delayBtn?.visibility = startBtn.visibility
         turbo.isEnabled = !busy || s.turboActive
         turbo.alpha = if (turbo.isEnabled) 1f else 0.35f
         if (live) hint.text = tr("Réglages appliqués en direct")

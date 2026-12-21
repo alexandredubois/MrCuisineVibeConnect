@@ -37,6 +37,8 @@ import app.toque.ui.Splash
 import app.toque.ui.TopBar
 import app.toque.ui.Ui
 import app.toque.ui.screens.ManualScreen
+import app.toque.ui.screens.ProgramsScreen
+import app.toque.ui.screens.DelayedStartScreen
 import app.toque.ui.screens.MealieLinkScreen
 import app.toque.ui.screens.HomeScreen
 import app.toque.ui.screens.PairingScreen
@@ -341,6 +343,101 @@ class CompanionScreensTest {
         app.machine.clearFinished()
         waitFor("effacée") { !app.machine.snapshot.jobActive }
         assertEquals(RingColour.WHITE, RingColour.of(app.machine.snapshot))
+    }
+
+    private fun tapCurrent(text: String) {
+        var v: View = requireNotNull(findText(activity.current!!.view, text)) { text }
+        while (!v.isClickable) v = v.parent as View
+        v.performClick()
+        idle(3)
+    }
+
+    @Test fun delayedStartSteamUsesNormalPreheatAndNeverSpins() {
+        start()
+        val app = androidx_free_app()
+        app.prefs.steamPreheat = true
+        val programs = ProgramsScreen(activity)
+        activity.push(programs)
+        idle(3)
+        shot("delay-programs")
+        tapCurrent("Différer")
+        val screen = activity.current as DelayedStartScreen
+        assertNotNull(findText(screen.view, "30 min"))
+        shot("delay-setup")
+        tapCurrent("Programmer le départ")
+        assertTrue("départ programmé", screen.keepAwake)
+        shot("delay-countdown")
+        assertFalse(app.machine.snapshot.busy)
+        tapCurrent("Annuler le départ")
+        assertFalse(screen.keepAwake)
+        assertTrue(activity.current === programs)
+        tapCurrent("Différer")
+        val second = activity.current as DelayedStartScreen
+        tapCurrent("4 h")
+        second.onKnob(1)
+        assertNotNull(findText(second.view, "4 h 30"))
+        tapCurrent("9 h")
+        second.onKnob(1)
+        shot("delay-nine-hours")
+        second.onKnob(-100)
+        assertNotNull(findText(second.view, "5 min"))
+        tapCurrent("Programmer le départ")
+        assertTrue(second.keepAwake)
+        repeat(299) {
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1))
+            second.onSnapshot(app.machine.snapshot)
+            assertTrue(second.keepAwake)
+        }
+        assertFalse(app.machine.snapshot.busy)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1))
+        second.onSnapshot(app.machine.snapshot)
+        assertTrue(activity.current === programs)
+        waitFor("préchauffage") { app.machine.snapshot.preheating }
+        assertEquals(0, app.machine.snapshot.jobSpeed)
+        assertEquals(20 * 60_000L, app.machine.snapshot.remainingMs)
+    }
+
+    @Test fun delayedStartServiceRejectsExpiredOrMovingBladeCommands() {
+        start()
+        val now = android.os.SystemClock.elapsedRealtime()
+        val steam = app.toque.core.machine.Programs.steam()
+        val mixing = app.toque.core.machine.Programs.manual(1, 17,
+            app.toque.core.protocol.Direction.CLOCKWISE, 600_000)
+        for ((job, due) in listOf(steam to now - 2_000, steam to now + 60_000, mixing to now)) {
+            var refused: Boolean? = null
+            activity.machine.startDelayed(job, due, false) { refused = !it.ok && it.has("delay") }
+            waitFor("réponse de la base") { refused != null }
+            assertEquals(true, refused)
+            assertFalse(activity.snapshot.busy)
+        }
+    }
+
+    @Test fun delayedStartManualCancelsOnLidOpeningOrLeaving() {
+        start()
+        val manual = ManualScreen(activity, StepMachine(seconds = 1200, speed = 0, tempC = 120))
+        activity.push(manual)
+        idle(3)
+        shot("delay-manual")
+        tapCurrent("Différer")
+        val screen = activity.current as DelayedStartScreen
+        tapCurrent("Programmer le départ")
+        assertTrue(screen.keepAwake)
+        screen.onSnapshot(activity.snapshot.copy(lidOpen = true))
+        assertFalse(screen.keepAwake)
+        tapCurrent("Programmer le départ")
+        assertTrue(screen.keepAwake)
+        activity.back()
+        assertFalse(screen.keepAwake)
+        assertFalse(activity.snapshot.busy)
+        tapCurrent("Différer")
+        tapCurrent("Programmer le départ")
+        val armed = activity.current as DelayedStartScreen
+        assertTrue(armed.keepAwake)
+        activityController!!.pause()
+        assertFalse(armed.keepAwake)
+        activityController!!.resume()
+        assertFalse(armed.keepAwake)
+        assertFalse(activity.snapshot.busy)
     }
 
     /**

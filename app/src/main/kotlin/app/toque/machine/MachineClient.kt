@@ -118,6 +118,12 @@ class MachineClient(private val context: Context) {
     }
 
     fun start(spec: JobSpec, cb: (Verdict) -> Unit) = sendRaw(Ipc.START_JOB, Ipc.jobToBundle(spec), cb)
+    fun startDelayed(spec: JobSpec, due: Long, preheat: Boolean, cb: (Verdict) -> Unit) =
+        sendRaw(Ipc.START_JOB, Ipc.jobToBundle(spec).apply {
+            putLong(Ipc.DELAY_DUE, due)
+            putBoolean(Ipc.DELAY_PREHEAT, preheat)
+        }, cb)
+
     fun pause(cb: (Verdict) -> Unit = {}) = sendRaw(Ipc.PAUSE, null, cb)
     /** Vapeur : passe le préchauffage, la cuisson commence avec toute sa durée. */
     fun skipPreheat(cb: (Verdict) -> Unit = {}) = sendRaw(Ipc.SKIP_PREHEAT, null, cb)
