@@ -30,6 +30,8 @@ import app.toque.core.i18n.I18n
 import app.toque.core.ring.RingColour
 import app.toque.core.robot.RobotProfiles
 import app.toque.recipes.GitHubSync
+import app.toque.recipes.PhotoDecodeService
+import app.toque.recipes.PhotoPixels
 import app.toque.machine.MachineService
 import app.toque.ui.MachineBar
 import app.toque.ui.MainActivity
@@ -524,6 +526,44 @@ class CompanionScreensTest {
         app.prefs.forgetMealie()
     }
 
+    @Test fun githubPhotoEnvelopeIsBounded() {
+        fun read(w: Int, h: Int) = PhotoPixels.read(java.io.DataInputStream(
+            java.nio.ByteBuffer.allocate(8).putInt(w).putInt(h).array().inputStream()))
+        assertNull(read(0, 0))
+        assertNull(PhotoDecodeService.decode(byteArrayOf(1, 2, 3)))
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { read(1025, 1) }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { read(1, Int.MAX_VALUE) }
+        org.junit.Assert.assertThrows(java.io.EOFException::class.java) { read(1, 1) }
+    }
+
+    @Test fun githubUnavailableDecoderStopsPhotoTransfersAndKeepsRecipes() {
+        start()
+        val app = androidx_free_app()
+        var downloads = 0
+        val sync = GitHubSync(app, app.recipes, app.log,
+            decodePhoto = { throw java.io.IOException("decoder unavailable") },
+            downloadPhoto = { _, _ -> downloads++; byteArrayOf(1) }
+        ) { url, _, _ ->
+            when {
+                url.endsWith("/HEAD") -> "a".repeat(40)
+                url.contains("/trees/") -> """{"truncated":false,"tree":[
+                    {"path":"recettes.json","type":"blob","mode":"100644"},
+                    {"path":"images/a.png","type":"blob","mode":"100644","sha":"${"b".repeat(40)}","size":1},
+                    {"path":"images/b.png","type":"blob","mode":"100644","sha":"${"c".repeat(40)}","size":1}]}"""
+                else -> """{"format":"toque-recettes-1","recipes":[
+                    {"id":"a","title":"A","steps":[{"text":"Servir"}]},
+                    {"id":"b","title":"B","steps":[{"text":"Servir"}]}]}"""
+            }
+        }
+        sync.sync("famille/plats")
+        waitFor("photos") { !sync.busy }
+        assertEquals(1, downloads)
+        for (id in listOf("a", "b")) {
+            val r = requireNotNull(app.recipes.get("github-famille/plats/$id"))
+            assertNull(app.recipes.imageFile(r.image))
+        }
+    }
+
     @Test fun githubPhotosAreOptionalCachedAndShared() {
         start()
         val app = androidx_free_app()
@@ -540,7 +580,13 @@ class CompanionScreensTest {
         var revision = "a".repeat(40)
         var blob = "b".repeat(40)
         var attempts = 0
-        val sync = GitHubSync(app, repo, app.log, downloadPhoto = { _, _ ->
+        val sync = GitHubSync(app, repo, app.log, decodePhoto = { data ->
+            val image = requireNotNull(PhotoDecodeService.decode(data))
+            val bytes = java.io.ByteArrayOutputStream()
+            PhotoPixels.write(java.io.DataOutputStream(bytes), image)
+            image.recycle()
+            PhotoPixels.read(java.io.DataInputStream(bytes.toByteArray().inputStream()))
+        }, downloadPhoto = { _, _ ->
             attempts++
             if (attempts == 1) throw java.io.IOException("offline")
             jpeg

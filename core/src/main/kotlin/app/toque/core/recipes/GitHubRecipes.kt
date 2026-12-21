@@ -82,7 +82,7 @@ object GitHubRecipes {
                 val text = get(rawUrl(name, sha, path), minOf(remaining, 256 * 1024), "text/plain")
                 remaining -= text.toByteArray().size
                 require(remaining >= 0)
-                val file = Json.parse(text).obj()
+                val file = Json.parseRecipeFile(text).obj()
                 require(file["format"] == RecipeCodec.FORMAT && file["recipes"].list().isNotEmpty())
                 for (value in file["recipes"].list()) {
                     val recipe = decode(name, value.obj())
@@ -102,11 +102,31 @@ object GitHubRecipes {
         return Snapshot(sha, all, used.values.toList())
     }
 
+    // Keep instructions legible and prevent imported text from changing the visual reading order.
+    private fun checkText(value: Any?) {
+        when (value) {
+            is List<*> -> value.forEach(::checkText)
+            is Map<*, *> -> value.values.forEach(::checkText)
+            is String -> require(value.length <= 4096 && value.none {
+                (it.isISOControl() && it !in "\t\n\r") || it in '\u202A'..'\u202E' || it in '\u2066'..'\u2069'
+            })
+        }
+    }
+
     // RecipeCodec normally tolerates missing or malformed fields in local backups. A remote
     // update must never silently omit an instruction or reinterpret a machine setting.
     private fun decode(name: String, raw: Map<String, Any?>): Recipe {
         val key = raw["id"] as? String ?: error("id")
         require(id.matches(key) && raw["title"] is String)
+        checkText(raw)
+        require((raw["title"] as String).length <= 180)
+        require(raw["steps"].list().size in 1..200 && raw["tags"].list().size <= 64)
+        require(raw["ingredients"].list().size <= 40 &&
+            raw["ingredients"].list().sumOf { it.obj()["items"].list().size } <= 200)
+        for (field in listOf("servings", "prepMinutes", "totalMinutes", "difficulty")) {
+            if (field in raw) require(raw[field] is Long && (raw[field] as Long) in 0L..10080L)
+        }
+        if ("difficulty" in raw) require((raw["difficulty"] as Long) in 1L..3L)
         val r = requireNotNull(RecipeCodec.fromMap(raw))
         require(r.steps.isNotEmpty() && r.steps.size == raw["steps"].list().size && r.steps.size <= 200)
         for ((i, step) in r.steps.withIndex()) {
@@ -118,6 +138,7 @@ object GitHubRecipes {
             }
             if (data["machine"] != null) {
                 val machine = requireNotNull(step.machine)
+                require(machine.pulses in 0..10)
                 val canonical = RecipeCodec.machineMap(machine)
                 for ((field, value) in data["machine"].obj()) {
                     val expected = canonical[field] ?: error(field)

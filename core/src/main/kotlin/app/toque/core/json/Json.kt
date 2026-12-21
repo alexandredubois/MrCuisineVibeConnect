@@ -7,8 +7,13 @@ object Json {
     /** Imbrication maximale d'objets et de tableaux : au-delà, ParseException (jamais de débordement de pile). */
     const val MAX_DEPTH = 64
 
-    fun parse(text: String): Any? {
-        val p = Parser(text)
+    fun parse(text: String): Any? = parse(text, false)
+
+    /** Stricter limits for user-controlled recipe files, without changing legacy imports. */
+    fun parseRecipeFile(text: String): Any? = parse(text, true)
+
+    private fun parse(text: String, strict: Boolean): Any? {
+        val p = Parser(text, strict)
         p.ws()
         val v = p.value()
         p.ws()
@@ -16,12 +21,13 @@ object Json {
         return v
     }
 
-    private class Parser(val s: String) {
+    private class Parser(val s: String, val strict: Boolean) {
+        private var values = 0
         var i = 0
         var depth = 0
 
         fun enter() {
-            if (++depth > MAX_DEPTH) throw ParseException("imbrication trop profonde", i)
+            if (++depth > (if (strict) 12 else MAX_DEPTH)) throw ParseException("imbrication trop profonde", i)
         }
 
         fun ws() {
@@ -29,6 +35,7 @@ object Json {
         }
 
         fun value(): Any? {
+            if (strict && ++values > 16000) throw ParseException("trop de valeurs", i)
             if (i >= s.length) throw ParseException("fin inattendue", i)
             return when (val c = s[i]) {
                 '{' -> obj()
@@ -74,6 +81,7 @@ object Json {
                 ws()
                 if (i >= s.length || s[i] != '"') throw ParseException("clé attendue", i)
                 val k = str()
+                if (strict && (k.length > 64 || m.containsKey(k))) throw ParseException("clé invalide ou répétée", i)
                 ws()
                 if (i >= s.length || s[i] != ':') throw ParseException("':' attendu", i)
                 i++
@@ -110,6 +118,7 @@ object Json {
             // Voie rapide sans échappement (99 % des chaînes) : aucune allocation de StringBuilder.
             while (i < len) {
                 val c = s[i]
+                if (strict && c < ' ') throw ParseException("caractère de contrôle", i)
                 if (c == '"') return s.substring(start, i++)
                 if (c == '\\') break
                 i++
@@ -120,6 +129,7 @@ object Json {
             while (true) {
                 if (i >= len) throw ParseException("chaîne non fermée", i)
                 val c = s[i++]
+                if (strict && c < ' ') throw ParseException("caractère de contrôle", i)
                 when (c) {
                     '"' -> return sb.toString()
                     '\\' -> {
@@ -171,6 +181,9 @@ object Json {
                 if (i < len && (s[i] == '+' || s[i] == '-')) i++
                 while (i < len && s[i] in '0'..'9') i++
             }
+            if (strict && (digits < 1 || digits > 18 || (digits > 1 && s[digitStart] == '0') ||
+                (real && (i - start > 32 || !NUMBER.matches(s.substring(start, i))))))
+                throw ParseException("nombre invalide", start)
             // Voie rapide entier sans débordement (≤ 18 chiffres) : aucune allocation de substring.
             if (!real && digits in 1..18) return if (neg) -acc else acc
             val t = s.substring(start, i)
@@ -263,6 +276,7 @@ object Json {
         sb.append('"')
     }
 
+    private val NUMBER = Regex("-?[0-9]+([.][0-9]+)?([eE][+-]?[0-9]+)?")
     private val HEX = "0123456789abcdef".toCharArray()
 }
 

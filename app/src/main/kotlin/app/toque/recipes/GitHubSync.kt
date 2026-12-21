@@ -21,6 +21,7 @@ class GitHubSync(
     private val app: Context,
     private val recipes: RecipeRepo,
     private val log: Logbook,
+    private val decodePhoto: ((ByteArray) -> android.graphics.Bitmap?)? = null,
     private val downloadPhoto: ((String, Int) -> ByteArray)? = null,
     private val download: ((String, Int, String) -> String)? = null,
 ) {
@@ -67,17 +68,19 @@ class GitHubSync(
 
     private fun update(name: String) {
         // The first photo-aware sync must also check previously linked repositories.
-        val old = if (store.getBoolean("photos:$name", false)) store.getString("sha:$name", "").orEmpty() else ""
+        val old = if (store.getBoolean("safePhotos:$name", false)) store.getString("sha:$name", "").orEmpty() else ""
         val snapshot = GitHubRecipes.fetch(name, old, download ?: ::get)
         var complete = true
         if (snapshot != null) {
-            complete = GitHubPhotos.sync(recipes, snapshot.photos, log) { url, size ->
-                downloadPhoto?.invoke(url, size) ?: bytes(url, size, "image/*")
+            IsolatedPhotos(app).use { worker ->
+                complete = GitHubPhotos.sync(recipes, snapshot.photos, log, decodePhoto ?: worker::decode) { url, size ->
+                    downloadPhoto?.invoke(url, size) ?: bytes(url, size, "image/*")
+                }
             }
             recipes.replaceGitHub(name, snapshot.recipes)
         }
         val stamp = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date())
-        store.edit().putString("sha:$name", snapshot?.sha ?: old).putBoolean("photos:$name", complete)
+        store.edit().putString("sha:$name", snapshot?.sha ?: old).remove("photos:$name").putBoolean("safePhotos:$name", complete)
             .putString("status:$name", tr("Dernière synchro le %s", stamp)).commit()
     }
 
@@ -94,7 +97,7 @@ class GitHubSync(
                     try {
                         if (remove) {
                             recipes.replaceGitHub(name, emptyList())
-                            store.edit().remove("sha:$name").remove("photos:$name").remove("status:$name").commit()
+                            store.edit().remove("sha:$name").remove("photos:$name").remove("safePhotos:$name").remove("status:$name").commit()
                         } else update(name)
                         due[name] = SystemClock.elapsedRealtime() + 3_600_000L
                     } catch (e: Exception) {

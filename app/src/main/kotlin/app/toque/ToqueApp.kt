@@ -35,6 +35,9 @@ open class ToqueApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Isolated photo worker: no preferences, logging, companion, networking or machine setup.
+        if (if (android.os.Build.VERSION.SDK_INT >= 28) Process.isIsolated()
+            else Process.myUid() != applicationInfo.uid) return
         prefs = Prefs(this)
         log = Logbook(this)
         LanguageFiles.install(this, log)

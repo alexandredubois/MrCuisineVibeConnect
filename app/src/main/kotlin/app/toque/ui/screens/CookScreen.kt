@@ -23,6 +23,8 @@ import app.toque.core.recipes.Portions
 import app.toque.core.time.KitchenTimerList
 import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.RecipeFinish
+import app.toque.core.recipes.RecipeSource
+import app.toque.core.recipes.RecipeCodec
 import app.toque.core.recipes.Step
 import app.toque.core.recipes.StepDurations
 import app.toque.core.recipes.StepIngredients
@@ -81,6 +83,11 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     private val fromStart = index == 0
     /** « Arrêter la recette » confirmé : plus rien ne part d'ici (étape enchaînée en attente comprise). */
     private var stopped = false
+    // A previous review is valid only for the exact GitHub recipe shown to the user.
+    private val githubVersion = if (recipe.source == RecipeSource.GITHUB) {
+        val bytes = java.security.MessageDigest.getInstance("SHA-256").digest(RecipeCodec.encode(recipe).toByteArray())
+        android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP) + "|"
+    } else ""
     private val reviewed = HashSet<Int>().apply {
         // Réglages importés déjà vérifiés lors d'une cuisson précédente de cette recette.
         val known = a.prefs.reviewedSteps
@@ -499,7 +506,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
                 reviewed += index
                 a.prefs.reviewedSteps = a.prefs.reviewedSteps + reviewKey(index)
                 // Réglage du propriétaire venu d'un téléphone (recette Mealie) : vérifié ici, il devient le sien.
-                if (step.reviewAlone) a.app.recipes.confirmStepSetting(recipe.id, index, step.machine)
+                if (step.reviewAlone && recipe.source != RecipeSource.GITHUB) a.app.recipes.confirmStepSetting(recipe.id, index, step.machine)
                 buildPanel()
                 onSnapshot(a.snapshot)
             }
@@ -507,7 +514,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             panel.addView(rb, Ui.lp(t = 8, b = 8))
             // Les programmes gardent leur nom en titre (c'est lui qu'on vérifie) et la phrase : leur seule ligne laisse la place.
             // Tapé sur un téléphone : il n'a pas été « importé », la carte dit d'où il vient.
-            if (!reviewTitle) panelInfo = if (step.reviewAlone) tr("Réglage saisi sur le téléphone : vérifiez-le avant de lancer.")
+            if (!reviewTitle) panelInfo = if (step.reviewAlone && recipe.source != RecipeSource.GITHUB) tr("Réglage saisi sur le téléphone : vérifiez-le avant de lancer.")
                 else tr("Réglage importé : vérifiez-le avant de lancer.")
         }
         panelState?.text = panelInfo
@@ -955,9 +962,9 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     private fun code(m: StepMachine): String =
         "${m.program.key}/${m.seconds}/${m.speed}/${m.tempC}/${if (m.reverse) 1 else 0}/${m.accessory.name}/${m.pulses}"
 
-    private fun adaptKey(i: Int, from: StepMachine, to: StepMachine): String = stepKey(recipe.id, i) + "${code(from)}>${code(to)}"
+    private fun adaptKey(i: Int, from: StepMachine, to: StepMachine): String = stepKey(recipe.id, i) + githubVersion + "${code(from)}>${code(to)}"
 
-    private fun reviewKey(i: Int): String = stepKey(recipe.id, i) + (recipe.steps[i].machine?.summary ?: "")
+    private fun reviewKey(i: Int): String = stepKey(recipe.id, i) + githubVersion + (recipe.steps[i].machine?.summary ?: "")
 
     /** Le programme qui se termine est le dernier réglage machine de la recette. */
     private fun endsRecipe(e: MachineEvent): Boolean {

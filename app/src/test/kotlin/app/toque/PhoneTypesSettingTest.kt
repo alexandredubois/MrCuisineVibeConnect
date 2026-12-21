@@ -161,10 +161,10 @@ class PhoneTypesSettingTest {
         return x
     }
 
-    private fun cook(step: Int): CookScreen {
-        activity.push(RecipeScreen(activity, activity.app.recipes.get(soupe.id)!!))
+    private fun cook(step: Int, id: String = soupe.id): CookScreen {
+        activity.push(RecipeScreen(activity, activity.app.recipes.get(id)!!))
         idle()
-        val cook = CookScreen(activity, activity.app.recipes.getAdjusted(soupe.id)!!, step)
+        val cook = CookScreen(activity, activity.app.recipes.getAdjusted(id)!!, step)
         activity.push(cook)
         idle(3)
         return cook
@@ -178,6 +178,27 @@ class PhoneTypesSettingTest {
     private fun request(e: EditableRecipe, settings: Map<Int, SettingEdit>) = RecipeEditRequest(version = e.version, title = e.title,
         servings = e.servings, totalMinutes = e.totalMinutes, difficulty = e.difficulty, ingredients = e.ingredients,
         steps = e.steps.map { EditStepRequest(it.index, it.text, it.grams, settings[it.index]) })
+
+    @Test fun githubRecipeEditRequiresAnotherReviewEvenWithTheSameSetting() {
+        start()
+        val recipe = soupe.copy(id = "github-famille/plats/soupe", source = RecipeSource.GITHUB,
+            steps = listOf(Step("Cuire.", cuire, needsReview = true, reviewAlone = true)))
+        app().recipes.replaceGitHub("famille/plats", listOf(recipe))
+        cook(0, recipe.id)
+        assertFalse(buttonOf("Lancer").isEnabled)
+        buttonOf("J'ai vérifié ce réglage").performClick()
+        idle(3)
+        assertTrue(buttonOf("Lancer").isEnabled)
+        leaveCooking()
+        cook(0, recipe.id)
+        assertNull(findShown("J'ai vérifié ce réglage"))
+        leaveCooking()
+        val edited = recipe.copy(steps = listOf(recipe.steps.single().copy(text = "Cuire à couvert.")))
+        app().recipes.replaceGitHub("famille/plats", listOf(edited))
+        cook(0, recipe.id)
+        assertNotNull(findShown("J'ai vérifié ce réglage"))
+        assertFalse(buttonOf("Lancer").isEnabled)
+    }
 
     @Test fun aSettingTypedOnThePhoneIsConfirmedOnTheRobotBeforeItsFirstLaunch() {
         start()

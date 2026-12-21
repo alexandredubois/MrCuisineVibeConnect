@@ -57,6 +57,13 @@
             android:process=":machine"
             android:stopWithTask="false" />
 
+        <!-- Les fichiers image des dépôts publics sont décodés sans les permissions de Toque. -->
+        <service
+            android:name=".recipes.PhotoDecodeService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":github_photos" />
+
         <service
             android:name=".recipes.SyncService"
             android:exported="false" />

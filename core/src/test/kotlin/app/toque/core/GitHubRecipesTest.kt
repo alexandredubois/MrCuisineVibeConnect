@@ -90,6 +90,17 @@ class GitHubRecipesTest {
         assertEquals(1, requests)
     }
 
+    @Test fun repeatedKeysOrOutOfRangeValuesCannotChangeTheDisplayedRecipe() {
+        for (bad in listOf(
+            file.replace("\"speed\":2", "\"speed\":1,\"speed\":2"),
+            file.replace("\"speed\":2", "\"speed\":02"),
+            file.replace("\"title\":", "\"servings\":4294967300,\"title\":"),
+            file.replace("Sauce", "Sauce\\u202E"),
+            file.replace("Remuer", "a".repeat(4097)),
+            file.replace("\"seconds\":30", "\"seconds\":30,\"pulses\":11")
+        )) assertThrows(IllegalArgumentException::class.java) { fetch(bad) }
+    }
+
     @Test fun brokenOrPartialSnapshotRejected() {
         for (bad in listOf("{}", file.replace("manuel", "bogus"), file.replace("30", "-1"),
             file.replace("50", "0"), file.replace("30", "30.1"), file.replace("sauce", "../mine"),
