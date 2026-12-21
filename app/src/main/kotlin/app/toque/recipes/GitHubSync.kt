@@ -21,6 +21,7 @@ class GitHubSync(
     private val app: Context,
     private val recipes: RecipeRepo,
     private val log: Logbook,
+    private val downloadPhoto: ((String, Int) -> ByteArray)? = null,
     private val download: ((String, Int, String) -> String)? = null,
 ) {
     private val store = app.getSharedPreferences("github-recipes", 0)
@@ -65,11 +66,18 @@ class GitHubSync(
     fun syncAll() = runTask(names)
 
     private fun update(name: String) {
-        val old = store.getString("sha:$name", "").orEmpty()
+        // The first photo-aware sync must also check previously linked repositories.
+        val old = if (store.getBoolean("photos:$name", false)) store.getString("sha:$name", "").orEmpty() else ""
         val snapshot = GitHubRecipes.fetch(name, old, download ?: ::get)
-        if (snapshot != null) recipes.replaceGitHub(name, snapshot.recipes)
+        var complete = true
+        if (snapshot != null) {
+            complete = GitHubPhotos.sync(recipes, snapshot.photos, log) { url, size ->
+                downloadPhoto?.invoke(url, size) ?: bytes(url, size, "image/*")
+            }
+            recipes.replaceGitHub(name, snapshot.recipes)
+        }
         val stamp = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date())
-        store.edit().putString("sha:$name", snapshot?.sha ?: old)
+        store.edit().putString("sha:$name", snapshot?.sha ?: old).putBoolean("photos:$name", complete)
             .putString("status:$name", tr("Dernière synchro le %s", stamp)).commit()
     }
 
@@ -86,7 +94,7 @@ class GitHubSync(
                     try {
                         if (remove) {
                             recipes.replaceGitHub(name, emptyList())
-                            store.edit().remove("sha:$name").remove("status:$name").commit()
+                            store.edit().remove("sha:$name").remove("photos:$name").remove("status:$name").commit()
                         } else update(name)
                         due[name] = SystemClock.elapsedRealtime() + 3_600_000L
                     } catch (e: Exception) {
@@ -108,7 +116,10 @@ class GitHubSync(
         }
     }
 
-    private fun get(url: String, limit: Int, accept: String): String {
+    private fun get(url: String, limit: Int, accept: String): String =
+        bytes(url, limit, accept).decodeToString(throwOnInvalidSequence = true)
+
+    private fun bytes(url: String, limit: Int, accept: String): ByteArray {
         val c = URL(url).openConnection() as HttpsURLConnection
         try {
             c.sslSocketFactory = ExtraRoots.socketFactory(app)
@@ -128,7 +139,7 @@ class GitHubSync(
                     out.write(buffer, 0, n)
                 }
             }
-            return out.toByteArray().decodeToString(throwOnInvalidSequence = true)
+            return out.toByteArray()
         } finally {
             c.disconnect()
         }

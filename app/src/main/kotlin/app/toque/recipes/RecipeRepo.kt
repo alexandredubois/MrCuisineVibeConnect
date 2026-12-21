@@ -730,6 +730,17 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
                 db.endTransaction()
             }
             reloadNow()
+            // The visible index excludes other robot models. Keep every reference in the database,
+            // including personal copies and photos shared by several GitHub repositories.
+            if (summariesOk && !usedFallback) {
+                val used = HashSet<String>()
+                db.rawQuery("SELECT DISTINCT image FROM $SUMMARIES WHERE image LIKE 'github-%.webp'", null).use { rows ->
+                    while (rows.moveToNext()) used += rows.getString(0)
+                }
+                for (file in imagesDir.listFiles().orEmpty()) {
+                    if (GitHubPhotos.cacheName.matches(file.name) && file.name !in used && file.delete()) photoRemoved(file.name)
+                }
+            }
         }.get()
     }
 

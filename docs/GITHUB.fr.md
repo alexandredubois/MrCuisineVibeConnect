@@ -18,12 +18,20 @@ Le champ facultatif `"author": "Lili Citron"` de chaque recette contient un nom 
 
 Les identifiants sont propres à chaque dépôt. Deux fiches nommées `pain` dans deux dépôts différents coexistent avec leurs propres favoris et notes. Une erreur de téléchargement ou de validation dans un dépôt laisse les autres se synchroniser.
 
+## Photos
+
+Déposer une photo dans `images/` à la racine, en reprenant l’identifiant de la recette. Pour `"id": "pain"`, la recherche automatique essaie dans l’ordre `images/pain.jpg`, `images/pain.jpeg`, `images/pain.png` puis `images/pain.webp`. Pour choisir une autre photo du même dépôt, préciser par exemple `"image": "images/boulangerie/pain du jour.jpg"` dans la recette. Ce chemin est prioritaire et respecte la casse.
+
+Seuls les fichiers ordinaires de ce dossier sont acceptés, jusqu’à 6 Mio par image et 16 384 pixels par côté. Le robot ignore les URL externes et les liens symboliques. Il récupère les photos de la même révision que les recettes et traite au plus 32 Mio d’images par passage. Les autres sont reportées au passage suivant. Si une photo manque ou est illisible, la recette reste disponible avec ses initiales.
+
+Le robot stocke une copie WebP de 1 024 pixels au maximum sur le côté le plus long. Remplacer le contenu de l’image dans GitHub suffit pour mettre à jour la photo. Une même image n’est enregistrée qu’une fois, même si plusieurs dépôts l’utilisent. Elle reste disponible hors ligne tant qu’une fiche la référence, y compris une copie dans **Mes recettes**. Toucher la photo sur la fiche pour l’agrandir.
+
 ## Fonctionnement
 
 L’application vérifie la branche par défaut avec `api.github.com`. Si la révision change, elle consulte son arborescence et récupère les fichiers `recettes/**/*.json` et éventuellement `recettes.json` à la racine depuis `raw.githubusercontent.com`. Les lectures ciblent la même révision. Aucun compte GitHub, jeton, serveur ou workflow GitHub Actions n’est nécessaire sur le robot.
 
 Le contrôle démarre au premier passage de la minuterie de Toque, environ une minute après ouverture, avec une horloge réglée. La vérification a ensuite lieu toutes les heures, avec une nouvelle tentative après 15 minutes en cas d’erreur. Le contrôle automatique attend si une cuisson est active. Il fonctionne quand Toque est au premier plan. La synchronisation manuelle reste disponible.
 
-Utiliser des identifiants uniques de 1 à 80 caractères ASCII formés de lettres, chiffres, tirets et tirets bas et commençant par une lettre ou un chiffre. Conserver un texte par étape. Les images distantes sont ignorées. Limites par dépôt pour le Connect : 100 fichiers, 256 Kio par fichier, 2 Mio au total, 500 recettes, 200 étapes par fiche, arborescence GitHub de 1 Mio au maximum.
+Utiliser des identifiants uniques de 1 à 80 caractères ASCII formés de lettres, chiffres, tirets et tirets bas et commençant par une lettre ou un chiffre. Conserver un texte par étape. Limites par dépôt pour le Connect : 100 fichiers, 256 Kio par fichier, 2 Mio au total, 500 recettes, 200 étapes par fiche, arborescence GitHub de 1 Mio au maximum.
 
 Une erreur de téléchargement, un catalogue vide, un doublon ou un réglage refusé interrompt le remplacement. Une révision valide remplace le catalogue GitHub dans une transaction SQLite, y compris les suppressions. Les réglages importés sont soumis aux vérifications de Toque et à la confirmation sur le robot. La synchronisation ne lance aucune cuisson.

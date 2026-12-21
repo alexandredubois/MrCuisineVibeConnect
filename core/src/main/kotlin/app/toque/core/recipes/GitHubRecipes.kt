@@ -27,7 +27,29 @@ object GitHubRecipes {
 
     fun origin(recipe: Recipe): String = recipe.id.removePrefix(PREFIX).substringBeforeLast('/')
 
-    data class Snapshot(val sha: String, val recipes: List<Recipe>)
+    const val MAX_PHOTO_BYTES = 6 * 1024 * 1024
+    private val extensions = listOf("jpg", "jpeg", "png", "webp")
+    data class Photo(val file: String, val url: String, val size: Int)
+    data class Snapshot(val sha: String, val recipes: List<Recipe>, val photos: List<Photo>)
+
+    private fun rawUrl(name: String, sha: String, path: String): String {
+        val encoded = path.split('/').joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+        return "https://raw.githubusercontent.com/$name/$sha/$encoded"
+    }
+
+    private fun regular(entry: Map<String, Any?>, path: String): Boolean =
+        entry["type"] == "blob" && entry["mode"] in listOf("100644", "100755") &&
+            path.length <= 240 && path.split('/').none { part ->
+                part.isEmpty() || part == "." || part == ".." || '\\' in part || part.any { it.isISOControl() }
+            }
+
+    // Only actual files from this commit. No remote URLs, redirects, symlinks or local paths.
+    private fun photo(name: String, sha: String, entry: Map<String, Any?>, path: String): Photo? {
+        if (!regular(entry, path) || path.substringAfterLast('.').lowercase() !in extensions) return null
+        val blob = (entry["sha"] as? String)?.takeIf { commit.matches(it) } ?: return null
+        val size = (entry["size"] as? Long)?.takeIf { it in 1L..MAX_PHOTO_BYTES.toLong() } ?: return null
+        return Photo("github-$blob.webp", rawUrl(name, sha, path), size.toInt())
+    }
 
     /** Null means up to date. No write until every file has passed validation. */
     fun fetch(name: String, previous: String, get: (String, Int, String) -> String): Snapshot? {
@@ -38,12 +60,17 @@ object GitHubRecipes {
         if (sha == previous) return null
         val root = Json.parse(get("$api/git/trees/$sha?recursive=1", 1024 * 1024, "application/json")).obj()
         require(root["truncated"] == false)
+        val available = HashMap<String, Photo>()
+        val used = LinkedHashMap<String, Photo>()
         val paths = root["tree"].list().mapNotNull { item ->
             val entry = item.obj()
             val path = entry.str("path") ?: return@mapNotNull null
+            if (path.startsWith("images/")) {
+                photo(name, sha, entry, path)?.let { available[path] = it }
+                return@mapNotNull null
+            }
             if (path != "recettes.json" && !(path.startsWith("recettes/") && path.endsWith(".json"))) return@mapNotNull null
-            require(entry["type"] == "blob" && entry["mode"] in listOf("100644", "100755"))
-            require(path.length <= 240 && path.split('/').none { it.isEmpty() || it == "." || it == ".." || '\\' in it })
+            require(regular(entry, path))
             path
         }
         require(paths.size in 1..100)
@@ -51,9 +78,8 @@ object GitHubRecipes {
         val seen = HashSet<String>()
         var remaining = 2 * 1024 * 1024
         for (path in paths) {
-            val encoded = path.split('/').joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
             try {
-                val text = get("https://raw.githubusercontent.com/$name/$sha/$encoded", minOf(remaining, 256 * 1024), "text/plain")
+                val text = get(rawUrl(name, sha, path), minOf(remaining, 256 * 1024), "text/plain")
                 remaining -= text.toByteArray().size
                 require(remaining >= 0)
                 val file = Json.parse(text).obj()
@@ -61,13 +87,19 @@ object GitHubRecipes {
                 for (value in file["recipes"].list()) {
                     val recipe = decode(name, value.obj())
                     require(seen.add(recipe.id) && all.size < 500)
-                    all.add(recipe)
+                    val explicit = value.obj()["image"] as? String
+                    val key = recipe.id.substringAfterLast('/')
+                    val image = if (explicit.isNullOrBlank()) {
+                        extensions.firstNotNullOfOrNull { available["images/$key.$it"] }
+                    } else available[explicit]
+                    if (image != null) used[image.file] = image
+                    all.add(if (image == null) recipe else recipe.copy(image = image.file))
                 }
             } catch (e: Exception) {
                 throw IllegalArgumentException(path, e)
             }
         }
-        return Snapshot(sha, all)
+        return Snapshot(sha, all, used.values.toList())
     }
 
     // RecipeCodec normally tolerates missing or malformed fields in local backups. A remote

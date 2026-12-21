@@ -59,6 +59,31 @@ class GitHubRecipesTest {
         }
     }
 
+    @Test fun photosBelongToThisCommitAndOnlyUsedBlobsAreFetched() {
+        val blob = "b".repeat(40)
+        val photo = """{"path":"images/sauce.jpg","type":"blob","mode":"100644","sha":"$blob","size":300}"""
+        val plain = file.replace("../private", "")
+        val s = fetch(plain, "$entry,$photo")
+        assertEquals("github-$blob.webp", s.recipes.single().image)
+        assertEquals(s.photos.single().file, s.recipes.single().image)
+        assertEquals("https://raw.githubusercontent.com/$name/$sha/images/sauce.jpg", s.photos.single().url)
+        val nested = photo.replace("sauce.jpg", "Été/ma sauce.PNG")
+        val exact = fetch(file.replace("../private", "images/Été/ma sauce.PNG"), "$entry,$nested")
+        assertTrue(exact.photos.single().url.endsWith("/images/%C3%89t%C3%A9/ma%20sauce.PNG"))
+        val shared = plain.replace("\"image\":\"\"", "\"image\":\"images/sauce.jpg\"")
+        val second = shared.substringAfter("\"recipes\":[").substringBeforeLast("]").replace("\"sauce\"", "\"sauce2\"")
+        assertEquals(1, fetch(shared.dropLast(2) + "," + second + "]}", "$entry,$photo").photos.size)
+        assertTrue(fetch(file, "$entry,$photo").photos.isEmpty())
+        assertTrue(fetch(plain, "$entry,$nested").photos.isEmpty())
+        for (invalid in listOf(photo.replace("100644", "120000"), photo.replace("300", "99999999"),
+            photo.replace(blob, "../../bad"), photo.replace("sauce.jpg", "../sauce.jpg"))) {
+            assertTrue(fetch(plain, "$entry,$invalid").photos.isEmpty())
+        }
+        assertTrue(fetch(file.replace("../private", "https://example.com/sauce.jpg"), "$entry,$photo").photos.isEmpty())
+        val changed = fetch(plain, "$entry," + photo.replace(blob, "c".repeat(40)))
+        assertNotEquals(s.recipes.single().image, changed.recipes.single().image)
+    }
+
     @Test fun unchangedSkipsFiles() {
         var requests = 0
         assertNull(GitHubRecipes.fetch(name, sha) { _, _, _ -> requests++; sha })

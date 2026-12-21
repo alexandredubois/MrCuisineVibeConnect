@@ -29,6 +29,7 @@ import app.toque.core.recipes.Weigh
 import app.toque.core.i18n.I18n
 import app.toque.core.ring.RingColour
 import app.toque.core.robot.RobotProfiles
+import app.toque.recipes.GitHubSync
 import app.toque.machine.MachineService
 import app.toque.ui.MachineBar
 import app.toque.ui.MainActivity
@@ -521,6 +522,67 @@ class CompanionScreensTest {
         assertNotNull(findText(activity.window.decorView, "Depuis Mealie"))
         shot("44-recette-mealie")
         app.prefs.forgetMealie()
+    }
+
+    @Test fun githubPhotosAreOptionalCachedAndShared() {
+        start()
+        val app = androidx_free_app()
+        val repo = app.recipes
+        val first = "famille/recettes"
+        val second = "autre/cuisine"
+        val jpeg = java.io.ByteArrayOutputStream().use { out ->
+            val bmp = Bitmap.createBitmap(800, 2400, Bitmap.Config.ARGB_8888)
+            bmp.eraseColor(0xffda5040.toInt())
+            check(bmp.compress(Bitmap.CompressFormat.JPEG, 85, out))
+            bmp.recycle()
+            out.toByteArray()
+        }
+        var revision = "a".repeat(40)
+        var blob = "b".repeat(40)
+        var attempts = 0
+        val sync = GitHubSync(app, repo, app.log, downloadPhoto = { _, _ ->
+            attempts++
+            if (attempts == 1) throw java.io.IOException("offline")
+            jpeg
+        }) { url, _, _ ->
+            when {
+                url.endsWith("/HEAD") -> revision
+                url.contains("/trees/") -> """{"truncated":false,"tree":[
+                    {"path":"recettes/pain.json","type":"blob","mode":"100644"},
+                    {"path":"images/pain.jpg","type":"blob","mode":"100644","sha":"$blob","size":${jpeg.size}}]}"""
+                else -> """{"format":"toque-recettes-1","recipes":[{"id":"pain","title":"Pain","steps":[{"text":"Servir"}]}]}"""
+            }
+        }
+        fun complete() = waitFor("photos") { !sync.busy }
+        fun run(name: String): Recipe {
+            sync.sync(name)
+            complete()
+            return requireNotNull(repo.get("github-$name/pain"))
+        }
+        val dish = run(first)
+        assertNull(repo.imageFile(dish.image))
+        val photo = requireNotNull(repo.imageFile(run(first).image))
+        val saved = android.graphics.BitmapFactory.decodeFile(photo.path)
+        assertEquals(1024, saved.height)
+        assertTrue(saved.width in 340..342)
+        saved.recycle()
+        run(second)
+        revision = "c".repeat(40)
+        run(first)
+        assertEquals(2, attempts)
+        revision = "d".repeat(40)
+        blob = "e".repeat(40)
+        val newer = requireNotNull(repo.imageFile(run(first).image))
+        assertTrue(photo != newer && photo.exists() && newer.exists())
+        assertEquals(3, attempts)
+        repo.upsertAll(listOf(dish.copy(id = "perso-pain", source = RecipeSource.USER)))
+        sync.unlink(second)
+        complete()
+        assertTrue(photo.exists())
+        sync.unlink(first)
+        complete()
+        assertFalse(newer.exists())
+        assertTrue(photo.exists())
     }
 
     @Test fun githubScreens() {
